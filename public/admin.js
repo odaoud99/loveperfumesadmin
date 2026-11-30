@@ -1,7 +1,8 @@
 const $=id=>document.getElementById(id); const notice=message=>{$('notice').textContent=message;};
 async function api(path,method='GET',data){const options={method,headers:{},credentials:'same-origin'};if(data){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);} const r=await fetch('/api/v1/admin/'+path,options); const j=await r.json();if(!r.ok) throw new Error(j.error?.code||'Request failed');return j.data;}
 function fields(form){return Object.fromEntries(new FormData(form));}
-async function refresh(){const [brands,products]=await Promise.all([api('brands'),api('products')]);$('brands').replaceChildren();for(const b of brands){const o=document.createElement('option');o.value=b.id;o.textContent=`${b.name_en} / ${b.name_ar}`;$('brands').append(o);}$('products').replaceChildren();for(const p of products){const card=document.createElement('article');card.className='product';const h=document.createElement('h4');h.textContent=`${p.brand} — ${p.name_en} / ${p.name_ar} (${p.status})`;card.append(h);for(const v of p.variants){const line=document.createElement('p');line.textContent=`Variant ${v.id}: ${v.sku}, ${v.sizeMl} ml — stock ${v.stock}, reserved ${v.reserved}`;card.append(line);}if(p.status==='DRAFT'){const button=document.createElement('button');button.textContent='Publish';button.addEventListener('click',async()=>{if(!confirm('Publish this product?'))return;try{await api(`products/${p.id}/publish`,'POST',{});await refresh();notice('Product published.');}catch(e){notice(e.message);}});card.append(button);}productControls(card,p,brands);$('products').append(card);}$('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;}
+function replaceBrandOptions(brands){const selected=$('brands').value;if(selected&&!brands.some(b=>b.id===selected))return false;$('brands').replaceChildren();for(const b of brands){const o=document.createElement('option');o.value=b.id;o.textContent=`${b.name_en} / ${b.name_ar}`;$('brands').append(o);}if(selected)$('brands').value=selected;return true;}
+async function refresh(){const [brands,products]=await Promise.all([api('brands'),api('products')]);replaceBrandOptions(brands);$('products').replaceChildren();for(const p of products){const card=document.createElement('article');card.className='product';const h=document.createElement('h4');h.textContent=`${p.brand} — ${p.name_en} / ${p.name_ar} (${p.status})`;card.append(h);for(const v of p.variants){const line=document.createElement('p');line.textContent=`Variant ${v.id}: ${v.sku}, ${v.sizeMl} ml — stock ${v.stock}, reserved ${v.reserved}`;card.append(line);}if(p.status==='DRAFT'){const button=document.createElement('button');button.textContent='Publish';button.addEventListener('click',async()=>{if(!confirm('Publish this product?'))return;try{await api(`products/${p.id}/publish`,'POST',{});await refresh();notice('Product published.');}catch(e){notice(e.message);}});card.append(button);}productControls(card,p,brands);$('products').append(card);}$('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;}
 function addInput(form,label,name,value,options={}){const l=document.createElement('label');l.textContent=label;const x=document.createElement(options.multiline?'textarea':'input');x.name=name;x.value=value??'';x.required=true;if(options.pattern)x.pattern=options.pattern;if(options.maxLength)x.maxLength=options.maxLength;l.append(x);form.append(l);return x;}
 function productControls(card,p,brands){
   const action=(label,lifecycle,question,message)=>{const button=document.createElement('button');button.type='button';button.textContent=label;
@@ -19,6 +20,67 @@ function productControls(card,p,brands){
   for(const v of [...p.variants,null]){const f=document.createElement('form');const h=document.createElement('h4');h.textContent=v?`Edit variant ${v.id}`:'Add variant';f.append(h);addInput(f,'SKU','sku',v?.sku||'',{maxLength:100});addInput(f,'Size in ml','sizeMl',v?.sizeMl||'',{pattern:'[1-9][0-9]{0,4}'});addInput(f,'Price in fils','priceFils',v?.priceFils||'',{pattern:'[0-9]{1,12}'});const activeLabel=document.createElement('label');const active=document.createElement('input');active.type='checkbox';active.checked=v?v.active:true;activeLabel.append(active,document.createTextNode(' Available'));f.append(activeLabel);const btn=document.createElement('button');btn.textContent=v?'Save variant':'Add variant';f.append(btn);f.onsubmit=async e=>{e.preventDefault();if(!confirm('Save this variant and return the product to draft?'))return;const data=fields(f);data.sizeMl=Number(data.sizeMl);data.active=active.checked;try{await api(`products/${p.id}/variants${v?'/'+v.id:''}`,v?'PUT':'POST',data);await refresh();notice('Variant saved as draft.');}catch(error){notice(error.message);}};details.append(f);}
   card.append(details);
 }
+// Compares the public catalog API with the administrator's latest 100 products.
+// This is read-only: the storefront and dashboard already use the same backend.
+async function checkStoreConsistency(products,brands){
+  const listed=new Map();let hasMore=false;
+  for(let page=1;page<=5;page++){
+    const response=await fetch(`/api/v1/products?lang=en&page=${page}`,{credentials:'omit',cache:'no-store'});
+    if(!response.ok)throw new Error('Store catalog is unavailable.');
+    const body=await response.json();if(!Array.isArray(body.data)||typeof body.hasMore!=='boolean')throw new Error('Unexpected store catalog response.');
+    for(const item of body.data)listed.set(String(item.id),item);hasMore=body.hasMore;if(!hasMore)break;
+  }
+  const adminById=new Map(products.map(product=>[String(product.id),product]));
+  const brandsById=new Map(brands.map(brand=>[String(brand.id),brand]));
+  const differences=new Set();let index=0,missingBrand=false;
+  async function check(product){
+    const id=String(product.id),path=`/api/v1/products/${encodeURIComponent(id)}`;
+    const en=await fetch(`${path}?lang=en`,{credentials:'omit',cache:'no-store'});
+    if(product.status!=='PUBLISHED'){
+      if(en.status===200||listed.has(id))differences.add(id);
+      else if(en.status!==404)throw new Error('A store product could not be checked.');
+      return;
+    }
+    if(en.status===404){differences.add(id);return;}
+    if(!en.ok)throw new Error('A store product could not be checked.');
+    const english=(await en.json()).data;
+    const ar=await fetch(`${path}?lang=ar`,{credentials:'omit',cache:'no-store'});
+    if(!ar.ok)throw new Error('Arabic product information could not be checked.');
+    const arabic=(await ar.json()).data,brand=brandsById.get(String(product.brand_id));
+    if(!english||!arabic||!Array.isArray(english.variants)||!Array.isArray(arabic.variants))throw new Error('Unexpected store product response.');
+    if(!brand)missingBrand=true;
+    if(String(english.id)!==id||String(arabic.id)!==id||english.name!==product.name_en||arabic.name!==product.name_ar||
+      english.description!==product.description_en||arabic.description!==product.description_ar||
+      english.brand!==product.brand||(brand&&(english.brand!==brand.name_en||arabic.brand!==brand.name_ar))||(!hasMore&&!listed.has(id)))differences.add(id);
+    const expected=product.variants.filter(v=>v.active),actual=new Map(english.variants.map(v=>[String(v.id),v])),arabicVariants=new Map(arabic.variants.map(v=>[String(v.id),v]));
+    const listItem=listed.get(id),listVariants=new Map((listItem?.variants||[]).map(v=>[String(v.id),v]));
+    if(actual.size!==expected.length||arabicVariants.size!==expected.length||(listItem&&(listItem.name!==english.name||listItem.brand!==english.brand||listVariants.size!==expected.length)))differences.add(id);
+    for(const variant of expected){const englishVariant=actual.get(String(variant.id));for(const shown of [englishVariant,arabicVariants.get(String(variant.id)),...(listItem?[listVariants.get(String(variant.id))]:[])]){
+      if(!shown||!englishVariant||shown.sizeMl!==variant.sizeMl||String(shown.regularPriceFils)!==String(variant.priceFils)||shown.available!==(variant.stock>variant.reserved)||
+        String(shown.priceFils)!==String(englishVariant.priceFils)||shown.priceSource!==englishVariant.priceSource)differences.add(id);}}
+  }
+  await Promise.all(Array.from({length:Math.min(4,products.length)},async()=>{while(index<products.length)await check(products[index++]);}));
+  let unverified=0;
+  for(const id of listed.keys())if(!adminById.has(id)){if(products.length<100)differences.add(id);else unverified++;}
+  return {checked:products.length,listed:listed.size,differences:differences.size,differenceIds:[...differences].slice(0,20),partial:products.length>=100||brands.length>=500||hasMore||unverified>0||missingBrand};
+}
+async function syncStore(){
+  const button=$('sync-store'),result=$('sync-result');button.disabled=true;result.textContent='Checking the store and dashboard…';
+  try{
+    const [{permissions},products,brands]=await Promise.all([api('me'),api('products'),api('brands')]);
+    const report=await checkStoreConsistency(products,brands);
+    // Never replace product cards: even a collapsed editor can contain unsaved
+    // changes. Refresh only brand options and read-only dashboard sections.
+    const brandRefreshed=replaceBrandOptions(brands);const tasks=[];
+    if(permissions.includes('inventory.manage'))tasks.push(refreshInventory());
+    if(permissions.includes('orders.approve'))tasks.push(refreshOrders());
+    if(permissions.includes('staff.manage'))tasks.push(refreshStaff());
+    const refreshed=await Promise.allSettled(tasks);
+    result.textContent=`Checked ${report.checked} admin products and ${report.listed} store listing entries; ${report.differences} product differences.${report.differenceIds.length?' Product IDs: '+report.differenceIds.join(', ')+'.':''} ${report.partial?'Partial check: the admin and store APIs limit the number of records returned.':'Catalog check completed.'}${report.checked===0?' No products are available to compare.':''}${report.differences?' Changes during the check may cause differences; retry and review affected products.':''}${!brandRefreshed?' Brand options were not refreshed because the selected brand was not returned.':''}${refreshed.some(item=>item.status==='rejected')?' Some dashboard sections could not be refreshed.':''} Product cards were not rebuilt, preserving unsaved edits. This checks catalog details, regular prices and stock, and compares displayed prices between store views; it does not validate promotions, orders, payments, media or mobile.`;
+  }catch(error){result.textContent=`Sync check could not finish: ${error.message}`;}
+  finally{button.disabled=false;}
+}
+$('sync-store').addEventListener('click',()=>syncStore());
 async function initializeDashboard(){
   const {permissions}=await api('me');const allowed=new Set(permissions);
   for(const [id,permission] of [['catalog-section','catalog.manage'],['reviews-section','catalog.manage'],['flash-section','catalog.manage'],['stock-form','inventory.manage'],['orders-section','orders.approve'],['analytics-link','analytics.read'],['staff-section','staff.manage']])$(id).hidden=!allowed.has(permission);
