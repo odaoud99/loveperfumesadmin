@@ -2,7 +2,7 @@
 {
   const section=document.createElement('section');
   const title=document.createElement('h3'); title.textContent='Stage product media / رفع وسائط المنتج للمراجعة'; section.append(title);
-  const intro=document.createElement('p'); intro.textContent='Images and videos remain private until processing and review are available. / تبقى الصور والفيديوهات خاصة لحين معالجتها ومراجعتها.'; section.append(intro);
+  const intro=document.createElement('p'); intro.textContent='Uploaded files remain private. Review and attach images below. Video publication is not available yet. / تبقى الملفات خاصة. راجع الصور وأرفقها أدناه. نشر الفيديو غير متاح حالياً.'; section.append(intro);
   const form=document.createElement('form');
   const productLabel=document.createElement('label'); productLabel.textContent='Product ID / رقم المنتج';
   const product=document.createElement('input'); product.name='productId';product.required=true;product.pattern='[1-9][0-9]{0,17}';productLabel.append(product);form.append(productLabel);
@@ -17,12 +17,13 @@
     button.disabled=true;let count=0;
     try {
       for(const file of files){
+        if(file.size>4000000)throw new Error('FILE_EXCEEDS_4_MB');
         result.textContent=`Staging ${count+1}/${files.length}… / جارٍ الرفع`;
         const response=await fetch(`/api/v1/admin/products/${encodeURIComponent(product.value)}/media-quarantine`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':file.type},body:file});
         if(!response.ok){let code='UPLOAD_UNAVAILABLE';try{code=(await response.json()).error?.code||code;}catch{}throw new Error(code);}
         count++;
       }
-      result.textContent=`${count} file(s) staged privately; processing and publication are not yet available. / تم الرفع بشكل خاص ولم يتم النشر.`;media.value='';
+      result.textContent=`${count} file(s) staged privately. Review images below. / تم الرفع بشكل خاص؛ راجع الصور أدناه.`;media.value='';
     } catch(error){result.textContent=`${count} file(s) staged. Upload stopped: ${error.message}. / توقف الرفع.`;}
     finally{button.disabled=false;}
   });
