@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LOVÉ analytics</title><link rel="stylesheet" href="/analytics.css"><script defer src="/analytics.js"></script></head>
+<body><header><strong>LOVÉ PERFUMES</strong><button type="button" id="language">العربية</button><a href="/admin" id="back">Administration</a></header>
+<main><h1 id="heading">Visitor & product analytics</h1><p id="note">Visitors are distinct browsers, not confirmed individual people. Dates are UTC.</p><p id="notice" role="status"></p>
+<form id="filters"><label><span id="from-label">From (UTC)</span><input type="date" name="from" required></label><label><span id="to-label">Through (UTC)</span><input type="date" name="to" required></label>
+<label><span id="limit-label">Top N products</span><input type="number" name="limit" min="1" max="100" value="10" required></label>
+<label><span id="sort-label">Rank by</span><select name="sort" id="sort"><option value="views">Views</option><option value="orders">Delivered orders</option><option value="units">Delivered units</option><option value="rating">Rating</option></select></label>
+<label><span id="product-label">Product ID (optional)</span><input name="productId" pattern="[1-9][0-9]{0,17}" inputmode="numeric"></label><button id="apply">Apply</button></form>
+<div class="summary"><p><span id="visitors-label">Distinct browsers</span> <strong id="visitors">—</strong></p><p><span id="sessions-label">Sessions started</span> <strong id="sessions">—</strong></p></div>
+<div class="table-wrap"><table><thead><tr><th id="product-head">Product</th><th id="views-head">Views</th><th id="orders-head">Delivered orders</th><th id="units-head">Units</th><th id="gross-head">Merchandise value (JOD)</th><th id="reviews-head">Approved reviews / rating</th></tr></thead><tbody id="products"></tbody></table></div><p id="metric-note">Delivered order amounts use order creation dates and are not confirmed payments. Review totals are lifetime approved reviews.</p></main></body></html>
