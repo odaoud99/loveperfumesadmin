@@ -4,9 +4,13 @@ function fields(form){return Object.fromEntries(new FormData(form));}
 async function refresh(){const [brands,products]=await Promise.all([api('brands'),api('products')]);$('brands').replaceChildren();for(const b of brands){const o=document.createElement('option');o.value=b.id;o.textContent=`${b.name_en} / ${b.name_ar}`;$('brands').append(o);}$('products').replaceChildren();for(const p of products){const card=document.createElement('article');card.className='product';const h=document.createElement('h4');h.textContent=`${p.brand} — ${p.name_en} / ${p.name_ar} (${p.status})`;card.append(h);for(const v of p.variants){const line=document.createElement('p');line.textContent=`Variant ${v.id}: ${v.sku}, ${v.sizeMl} ml — stock ${v.stock}, reserved ${v.reserved}`;card.append(line);}if(p.status==='DRAFT'){const button=document.createElement('button');button.textContent='Publish';button.addEventListener('click',async()=>{if(!confirm('Publish this product?'))return;try{await api(`products/${p.id}/publish`,'POST',{});await refresh();notice('Product published.');}catch(e){notice(e.message);}});card.append(button);}productControls(card,p,brands);$('products').append(card);}$('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;}
 function addInput(form,label,name,value,options={}){const l=document.createElement('label');l.textContent=label;const x=document.createElement(options.multiline?'textarea':'input');x.name=name;x.value=value??'';x.required=true;if(options.pattern)x.pattern=options.pattern;if(options.maxLength)x.maxLength=options.maxLength;l.append(x);form.append(l);return x;}
 function productControls(card,p,brands){
-  const lifecycle=p.status==='PUBLISHED'?'unpublish':p.status==='ARCHIVED'?'restore':'archive';
-  const stateButton=document.createElement('button');stateButton.type='button';stateButton.textContent=lifecycle[0].toUpperCase()+lifecycle.slice(1);
-  stateButton.onclick=async()=>{if(!confirm(`${stateButton.textContent} this product?`))return;try{await api(`products/${p.id}/${lifecycle}`,'POST',{});await refresh();notice('Product status updated.');}catch(e){notice(e.message);}};card.append(stateButton);
+  const action=(label,lifecycle,question,message)=>{const button=document.createElement('button');button.type='button';button.textContent=label;
+    button.onclick=async()=>{if(!confirm(question))return;try{await api(`products/${p.id}/${lifecycle}`,'POST',{});await refresh();notice(message);}catch(e){notice(e.message);}};card.append(button);};
+  if(p.status==='ARCHIVED')action('Restore product','restore','Restore this product as a draft? It will not be published automatically.','Product restored as a draft.');
+  else {
+    if(p.status==='PUBLISHED')action('Unpublish','unpublish','Unpublish this product and return it to draft?','Product unpublished.');
+    action('Remove product','archive','Remove this product from the store? It will be archived, so order history is preserved and it can be restored later.','Product removed from the store and archived.');
+  }
   if(p.status==='ARCHIVED')return;
   const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Edit product and variants';details.append(summary);
   const form=document.createElement('form');const label=document.createElement('label');label.textContent='Brand';const select=document.createElement('select');select.name='brandId';for(const b of brands){const o=document.createElement('option');o.value=b.id;o.textContent=`${b.name_en} / ${b.name_ar}`;o.selected=b.id===p.brand_id;select.append(o);}label.append(select);form.append(label);
@@ -17,16 +21,34 @@ function productControls(card,p,brands){
 }
 async function initializeDashboard(){
   const {permissions}=await api('me');const allowed=new Set(permissions);
-  for(const [id,permission] of [['catalog-section','catalog.manage'],['reviews-section','catalog.manage'],['flash-section','catalog.manage'],['stock-form','inventory.manage'],['orders-section','orders.approve'],['analytics-link','analytics.read']])$(id).hidden=!allowed.has(permission);
+  for(const [id,permission] of [['catalog-section','catalog.manage'],['reviews-section','catalog.manage'],['flash-section','catalog.manage'],['stock-form','inventory.manage'],['orders-section','orders.approve'],['analytics-link','analytics.read'],['staff-section','staff.manage']])$(id).hidden=!allowed.has(permission);
   $('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
-  const tasks=[];if(allowed.has('catalog.manage'))tasks.push(refresh(),refreshReviews(),refreshFlash());if(allowed.has('orders.approve'))tasks.push(refreshOrders());
+  const tasks=[];if(allowed.has('catalog.manage'))tasks.push(refresh(),refreshReviews(),refreshFlash());if(allowed.has('inventory.manage'))tasks.push(refreshInventory());if(allowed.has('orders.approve'))tasks.push(refreshOrders());if(allowed.has('staff.manage'))tasks.push(refreshStaff());
   const result=await Promise.allSettled(tasks);if(result.some(x=>x.status==='rejected'))notice('Some sections could not be loaded.');
 }
+const staffRoleLabels={SUPER_ADMIN:'Super Admin',PRODUCT_MANAGER:'Product manager',INVENTORY_MANAGER:'Inventory manager',ORDER_MANAGER:'Order manager',ANALYTICS_VIEWER:'Analytics viewer',OTHER:'Other role'};
+async function refreshStaff(){
+  const staff=await api('staff');const container=$('staff-list');container.replaceChildren();
+  if(!staff.length){container.textContent='No employee accounts.';return;}
+  for(const person of staff){const card=document.createElement('article');card.className='product';const name=document.createElement('h3');name.textContent=person.email;const details=document.createElement('p');const roles=person.roles.map(role=>staffRoleLabels[role]||role).join(', ');details.textContent=`${roles||'No role'} · ${person.active?'Active':'Inactive'}`;card.append(name,details);container.append(card);}
+}
+$('reload-staff').addEventListener('click',()=>refreshStaff().catch(e=>notice(e.message)));
+$('staff-form').addEventListener('submit',async e=>{
+  e.preventDefault();const form=e.currentTarget;const data=fields(form);
+  if(!confirm(`Create an employee account for ${data.email} with the ${staffRoleLabels[data.role]||data.role} role?`))return;
+  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+  let created=false;
+  try{await api('staff','POST',{email:data.email,password:data.password,role:data.role});created=true;form.reset();await refreshStaff();notice('Employee account created.');}
+  catch(error){notice(created?'Account created, but the employee list could not be refreshed.':error.message);}
+  finally{if(form.elements.password)form.elements.password.value='';if(button)button.disabled=false;}
+});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;try{await api('login','POST',fields(form));form.reset();await initializeDashboard();notice('Signed in.');}catch(e){notice(e.message);}});
-$('logout').addEventListener('click',async()=>{try{await api('logout','POST',{});$('dashboard').hidden=true;$('login').hidden=false;$('logout').hidden=true;for(const id of ['products','brands','pending-orders','review-candidates','flash-campaigns'])$(id).replaceChildren();notice('Signed out.');}catch(e){notice(e.message);}});
+$('logout').addEventListener('click',async()=>{try{await api('logout','POST',{});$('dashboard').hidden=true;$('login').hidden=false;$('logout').hidden=true;for(const id of ['products','brands','pending-orders','review-candidates','flash-campaigns','staff-list','inventory-list'])$(id).replaceChildren();$('staff-form').reset();notice('Signed out.');}catch(e){notice(e.message);}});
 $('brand-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;try{await api('brands','POST',fields(form));form.reset();await refresh();notice('Brand added.');}catch(e){notice(e.message);}});
 $('product-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const p=fields(form);const parts=p.price.split('.');const fils=String(BigInt(parts[0])*1000n+BigInt((parts[1]||'').padEnd(3,'0')));try{await api('products','POST',{brandId:p.brandId,nameEn:p.nameEn,nameAr:p.nameAr,descriptionEn:p.descriptionEn,descriptionAr:p.descriptionAr,variants:[{sku:p.sku,sizeMl:Number(p.sizeMl),priceFils:fils}]});form.reset();await refresh();notice('Draft saved.');}catch(e){notice(e.message);}});
-$('stock-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const p=fields(form);try{await api(`variants/${encodeURIComponent(p.id)}/stock`,'POST',{change:Number(p.change),reason:p.reason});form.reset();await refresh();notice('Stock adjustment recorded.');}catch(e){notice(e.message);}});
+async function refreshInventory(){const variants=await api('inventory/variants');const list=$('inventory-list');list.replaceChildren();if(!variants.length){list.textContent='No inventory variants.';return;}for(const variant of variants){const line=document.createElement('p');line.textContent=`ID ${variant.id} · ${variant.sku} · ${variant.nameEn} / ${variant.nameAr} · ${variant.sizeMl} ml · stock ${variant.stock} · reserved ${variant.reserved}${variant.active?'':' · inactive'}`;list.append(line);}}
+$('reload-inventory').addEventListener('click',()=>refreshInventory().catch(e=>notice(e.message)));
+$('stock-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const p=fields(form);let recorded=false;try{await api(`variants/${encodeURIComponent(p.id)}/stock`,'POST',{change:Number(p.change),reason:p.reason});recorded=true;form.reset();await refreshInventory();if(!$('catalog-section').hidden)await refresh();notice('Stock adjustment recorded.');}catch(error){notice(recorded?'Stock adjustment recorded, but inventory could not be refreshed.':error.message);}});
 function formatFils(value){const n=BigInt(value);return `${n/1000n}.${String(n%1000n).padStart(3,'0')} JOD`;}
 async function refreshOrders(){
   const orders=await api('orders/pending'); const container=$('pending-orders'); container.replaceChildren();
