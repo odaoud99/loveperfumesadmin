@@ -29,6 +29,17 @@ button:disabled{opacity:.6;cursor:not-allowed}
 button+button{margin-inline-start:.4rem}
 .admin-image-preview{max-width:min(100%,200px)}
 #inventory-list,#products,#pending-orders,#review-candidates,#flash-campaigns,#staff-list,#delivery-list{min-width:0;overflow-wrap:anywhere}
+#unified-product-entry{grid-column:1/-1;max-width:760px;width:100%;margin-inline:auto}
+#unified-product-entry>h3{font-size:clamp(1.6rem,3vw,2rem);margin:.3rem 0 .4rem}
+#unified-product-entry>p{color:#635e56;line-height:1.55}
+#unified-product-form{margin-top:1.5rem}
+#unified-product-form label{font-weight:600}
+#unified-product-form input,#unified-product-form textarea{font-weight:400}
+#unified-product-form textarea{min-height:7rem;resize:vertical}
+#unified-product-form>p{font-size:.87rem;color:#635e56;line-height:1.5}
+#unified-product-form button{width:100%;margin-top:.6rem;font-weight:600}
+#simple-product-photo-preview{display:block;max-width:min(100%,300px);max-height:300px;object-fit:contain;margin:.5rem 0 1rem;border:1px solid #eae2d5;background:#f8f5ef}
+#simple-product-photo-preview[hidden]{display:none}
 @media(max-width:600px){
  header{gap:.5rem .75rem}
  header strong{flex:1 1 auto}
