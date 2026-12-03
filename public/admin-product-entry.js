@@ -49,7 +49,7 @@
 
   // Each write is journaled before it is sent. A lost response must not silently
   // duplicate a brand, product, or photo when an administrator tries again.
-  async function create(payload, files, progress = () => {}) {
+  async function create(payload, files, progress = () => {}, publishAfterPhoto = false) {
     if (sessionStorage.getItem(journalKey)) throw new Error('RECONCILIATION_REQUIRED');
     const state = {
       phase: 'prepared', productId: null, brandId: payload.brandId || null,
@@ -65,6 +65,7 @@
       state.phase = 'product-request'; journal(state);
       const product = await send('products', {
         brandId: state.brandId,
+        deferPublish: true,
         nameEn: payload.name, nameAr: payload.name,
         descriptionEn: payload.description, descriptionAr: payload.description,
         variants: [{ sku: payload.sku, sizeMl: null, priceFils: payload.priceFils }]
@@ -80,6 +81,12 @@
         state.uploaded = index + 1; state.phase = 'product-saved'; journal(state);
         progress({ ...state });
       }
+      if (publishAfterPhoto && files.length > 0 && state.attached === files.length) {
+        state.phase = 'publish-request'; journal(state);
+        await send(`products/${product.id}/publish`, {});
+        state.productStatus = 'PUBLISHED';
+        state.phase = 'published'; journal(state); progress({ ...state });
+      }
       sessionStorage.removeItem(journalKey);
       return { ...state, phase: 'complete' };
     } catch (error) {
@@ -94,8 +101,8 @@
   section.className = 'simple-product-entry';
   text(section.appendChild(document.createElement('h3')), 'Add item', 'إضافة منتج');
   text(section.appendChild(document.createElement('p')),
-    'Add a photo and the essentials. Super Admin items are published immediately.',
-    'أضف صورة ومعلومات المنتج الأساسية. تُنشر منتجات المدير العام مباشرة.');
+    'Add a photo and the essentials. Super Admin items publish after the photo is attached.',
+    'أضف صورة ومعلومات المنتج الأساسية. تُنشر منتجات المدير العام بعد إرفاق الصورة.');
 
   const form = document.createElement('form');
   form.id = 'unified-product-form';
@@ -220,6 +227,14 @@
     }
   }
 
+  async function isSuperAdmin() {
+    const response = await fetch('/api/v1/admin/me', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw new Error('ACCOUNT_UNAVAILABLE');
+    const result = await response.json();
+    if (!Array.isArray(result.data?.permissions)) throw new Error('ACCOUNT_UNAVAILABLE');
+    return result.data.permissions.includes('staff.manage');
+  }
+
   function newSku() {
     if (!window.crypto?.getRandomValues) throw new Error('RANDOM_UNAVAILABLE');
     const bytes = new Uint8Array(6);
@@ -250,6 +265,12 @@
       return;
     }
     if (!await refreshBrands()) return;
+    let publishAfterPhoto;
+    try { publishAfterPhoto = await isSuperAdmin(); }
+    catch {
+      status.textContent = tr('We could not check your publishing permission. Sign in again and retry.', 'تعذر التحقق من صلاحية النشر. سجل الدخول ثم أعد المحاولة.');
+      return;
+    }
     const priceFils = parsePriceFils(price.value);
     if (!priceFils) {
       status.textContent = tr('Enter a price above zero with up to three decimal places.', 'أدخل سعراً أكبر من صفر بثلاث خانات عشرية كحد أقصى.');
@@ -288,7 +309,7 @@
           `Item ${state.productId} saved; ${state.attached} photo attached and ${state.needsReview} awaiting review.`,
           `تم حفظ المنتج ${state.productId}؛ الصور المرفقة ${state.attached} وبانتظار المراجعة ${state.needsReview}.`
         );
-      });
+      }, publishAfterPhoto);
       form.reset();
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = null;
