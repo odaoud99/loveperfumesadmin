@@ -15,3 +15,24 @@ Object.assign(window.LoveAdminArabic, {
 Object.assign(window.LoveAdminArabic, {
 'Store catalog is unavailable.':'قائمة المتجر غير متاحة.','Unexpected store catalog response.':'استجابة غير متوقعة من قائمة المتجر.','A store product could not be checked.':'تعذر التحقق من منتج في المتجر.','Arabic product information could not be checked.':'تعذر التحقق من معلومات المنتج بالعربية.','Unexpected store product response.':'استجابة غير متوقعة من منتج المتجر.','Catalog check completed.':'اكتمل التحقق من قائمة المنتجات.','No products are available to compare.':'لا توجد منتجات للمقارنة.','Some dashboard sections could not be refreshed.':'تعذر تحديث بعض أقسام لوحة الإدارة.','Employee account created.':'تم إنشاء حساب الموظف.','Stock adjustment recorded.':'تم تسجيل تعديل المخزون.','No orders awaiting approval.':'لا توجد طلبات بانتظار الموافقة.','Open delivery location':'فتح موقع التوصيل','Approve after stock verification':'الموافقة بعد التحقق من المخزون','Have you physically verified every item is available?':'هل تحققت فعلياً من توفر جميع المنتجات؟','Order confirmed.':'تم تأكيد الطلب.','Reject this order?':'هل تريد رفض هذا الطلب؟','Order rejected.':'تم رفض الطلب.','No items awaiting review.':'لا توجد منتجات بانتظار المراجعة.','View source':'عرض المصدر','View source photo':'عرض صورة المصدر'
 });
+Object.assign(window.LoveAdminArabic, {
+  'Customer requests':'طلبات العملاء',
+  'Call each customer to confirm their request, then verify the item before approving it.':'اتصل بكل عميل لتأكيد طلبه، ثم تحقق من توفر المنتج قبل الموافقة.',
+  'Refresh requests':'تحديث الطلبات',
+  'Staff email notifications':'إشعارات البريد الإلكتروني للموظفين',
+  'Refresh email status':'تحديث حالة البريد',
+  'No request emails yet.':'لا توجد رسائل طلبات بعد.',
+  'Send staff email':'إرسال بريد للموظفين',
+  'Retry staff email':'إعادة إرسال بريد الموظفين',
+  'Email status changed. Review the latest status before sending.':'تغيرت حالة البريد. راجع الحالة الأحدث قبل الإرسال.',
+  'Email request processed. Check its status.':'تمت معالجة طلب البريد. تحقق من حالته.',
+  'Email service is not connected. The request remains in the admin queue.':'خدمة البريد غير متصلة. يبقى الطلب في قائمة الإدارة.',
+  'No customer requests awaiting a call.':'لا توجد طلبات عملاء بانتظار الاتصال.',
+  'Call customer':'اتصل بالعميل',
+  'Awaiting customer call':'بانتظار الاتصال بالعميل',
+  'Agreed delivery fee (JOD; enter 0 for free)':'رسوم التوصيل المتفق عليها بالدينار (أدخل ٠ للتوصيل المجاني)',
+  'Confirm after customer call and stock check':'تأكيد الطلب بعد الاتصال والتحقق من المخزون',
+  'Have you spoken with the customer and physically verified every item is available?':'هل تحدثت مع العميل وتحققت فعلياً من توفر جميع المنتجات؟',
+  'Have you spoken with the customer, agreed the delivery fee, and physically verified every item is available?':'هل تحدثت مع العميل واتفقت معه على رسوم التوصيل وتحققت فعلياً من توفر جميع المنتجات؟',
+  'Size in ml (optional)':'الحجم بالملليلتر (اختياري)'
+});

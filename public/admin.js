@@ -2,8 +2,8 @@ const $=id=>document.getElementById(id); const notice=message=>{$('notice').text
 async function api(path,method='GET',data){const options={method,headers:{},credentials:'same-origin'};if(data){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);} const r=await fetch('/api/v1/admin/'+path,options); const j=await r.json();if(!r.ok) throw new Error(j.error?.code||'Request failed');return j.data;}
 function fields(form){return Object.fromEntries(new FormData(form));}
 function replaceBrandOptions(brands){const selected=$('brands').value;if(selected&&!brands.some(b=>b.id===selected))return false;$('brands').replaceChildren();for(const b of brands){const o=document.createElement('option');o.value=b.id;o.textContent=`${b.name_en} / ${b.name_ar}`;$('brands').append(o);}if(selected)$('brands').value=selected;return true;}
-async function refresh(){const [brands,products]=await Promise.all([api('brands'),api('products')]);replaceBrandOptions(brands);$('products').replaceChildren();for(const p of products){const card=document.createElement('article');card.className='product';const h=document.createElement('h4');h.textContent=`${p.brand} — ${p.name_en} / ${p.name_ar} (${p.status})`;card.append(h);for(const v of p.variants){const line=document.createElement('p');line.textContent=`Variant ${v.id}: ${v.sku}, ${v.sizeMl} ml — stock ${v.stock}, reserved ${v.reserved}`;card.append(line);}if(p.status==='DRAFT'){const button=document.createElement('button');button.textContent='Publish';button.addEventListener('click',async()=>{if(!confirm('Publish this product?'))return;try{await api(`products/${p.id}/publish`,'POST',{});await refresh();notice('Product published.');}catch(e){notice(e.message);}});card.append(button);}productControls(card,p,brands);$('products').append(card);}$('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;}
-function addInput(form,label,name,value,options={}){const l=document.createElement('label');l.textContent=label;const x=document.createElement(options.multiline?'textarea':'input');x.name=name;x.value=value??'';x.required=true;if(options.pattern)x.pattern=options.pattern;if(options.maxLength)x.maxLength=options.maxLength;l.append(x);form.append(l);return x;}
+async function refresh(){const [brands,products]=await Promise.all([api('brands'),api('products')]);replaceBrandOptions(brands);$('products').replaceChildren();for(const p of products){const card=document.createElement('article');card.className='product';const h=document.createElement('h4');h.textContent=`${p.brand} — ${p.name_en} / ${p.name_ar} (${p.status})`;card.append(h);for(const v of p.variants){const line=document.createElement('p');line.textContent=`Variant ${v.id}: ${v.sku}${v.sizeMl==null?'':`, ${v.sizeMl} ml`} — stock ${v.stock}, reserved ${v.reserved}`;card.append(line);}if(p.status==='DRAFT'){const button=document.createElement('button');button.textContent='Publish';button.addEventListener('click',async()=>{if(!confirm('Publish this product?'))return;try{await api(`products/${p.id}/publish`,'POST',{});await refresh();notice('Product published.');}catch(e){notice(e.message);}});card.append(button);}productControls(card,p,brands);$('products').append(card);}$('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;}
+function addInput(form,label,name,value,options={}){const l=document.createElement('label');l.textContent=label;const x=document.createElement(options.multiline?'textarea':'input');x.name=name;x.value=value??'';x.required=options.required!==false;if(options.pattern)x.pattern=options.pattern;if(options.maxLength)x.maxLength=options.maxLength;l.append(x);form.append(l);return x;}
 function productControls(card,p,brands){
   const action=(label,lifecycle,question,message)=>{const button=document.createElement('button');button.type='button';button.textContent=label;
     button.onclick=async()=>{if(!confirm(question))return;try{await api(`products/${p.id}/${lifecycle}`,'POST',{});await refresh();notice(message);}catch(e){notice(e.message);}};card.append(button);};
@@ -17,7 +17,7 @@ function productControls(card,p,brands){
   const form=document.createElement('form');const label=document.createElement('label');label.textContent='Brand';const select=document.createElement('select');select.name='brandId';for(const b of brands){const o=document.createElement('option');o.value=b.id;o.textContent=`${b.name_en} / ${b.name_ar}`;o.selected=b.id===p.brand_id;select.append(o);}label.append(select);form.append(label);
   addInput(form,'English name','nameEn',p.name_en,{maxLength:200});addInput(form,'Arabic name','nameAr',p.name_ar,{maxLength:200});addInput(form,'English description','descriptionEn',p.description_en,{multiline:true,maxLength:10000});addInput(form,'Arabic description','descriptionAr',p.description_ar,{multiline:true,maxLength:10000});
   const save=document.createElement('button');save.textContent='Save product changes';form.append(save);form.onsubmit=async e=>{e.preventDefault();if(!confirm('Save changes and return this product to draft?'))return;try{await api(`products/${p.id}`,'PUT',fields(form));await refresh();notice('Changes saved as draft.');}catch(error){notice(error.message);}};details.append(form);
-  for(const v of [...p.variants,null]){const f=document.createElement('form');const h=document.createElement('h4');h.textContent=v?`Edit variant ${v.id}`:'Add variant';f.append(h);addInput(f,'SKU','sku',v?.sku||'',{maxLength:100});addInput(f,'Size in ml','sizeMl',v?.sizeMl||'',{pattern:'[1-9][0-9]{0,4}'});addInput(f,'Price in fils','priceFils',v?.priceFils||'',{pattern:'[0-9]{1,12}'});const activeLabel=document.createElement('label');const active=document.createElement('input');active.type='checkbox';active.checked=v?v.active:true;activeLabel.append(active,document.createTextNode(' Available'));f.append(activeLabel);const btn=document.createElement('button');btn.textContent=v?'Save variant':'Add variant';f.append(btn);f.onsubmit=async e=>{e.preventDefault();if(!confirm('Save this variant and return the product to draft?'))return;const data=fields(f);data.sizeMl=Number(data.sizeMl);data.active=active.checked;try{await api(`products/${p.id}/variants${v?'/'+v.id:''}`,v?'PUT':'POST',data);await refresh();notice('Variant saved as draft.');}catch(error){notice(error.message);}};details.append(f);}
+  for(const v of [...p.variants,null]){const f=document.createElement('form');const h=document.createElement('h4');h.textContent=v?`Edit variant ${v.id}`:'Add variant';f.append(h);addInput(f,'SKU','sku',v?.sku||'',{maxLength:100});addInput(f,'Size in ml (optional)','sizeMl',v?.sizeMl??'',{pattern:'[1-9][0-9]{0,4}',required:false});addInput(f,'Price in fils','priceFils',v?.priceFils||'',{pattern:'[0-9]{1,12}'});const activeLabel=document.createElement('label');const active=document.createElement('input');active.type='checkbox';active.checked=v?v.active:true;activeLabel.append(active,document.createTextNode(' Available'));f.append(activeLabel);const btn=document.createElement('button');btn.textContent=v?'Save variant':'Add variant';f.append(btn);f.onsubmit=async e=>{e.preventDefault();if(!confirm('Save this variant and return the product to draft?'))return;const data=fields(f);data.sizeMl=data.sizeMl?Number(data.sizeMl):null;data.active=active.checked;try{await api(`products/${p.id}/variants${v?'/'+v.id:''}`,v?'PUT':'POST',data);await refresh();notice('Variant saved as draft.');}catch(error){notice(error.message);}};details.append(f);}
   card.append(details);
 }
 // Compares the public catalog API with the administrator's latest 100 products.
@@ -73,7 +73,7 @@ async function syncStore(){
     // changes. Refresh only brand options and read-only dashboard sections.
     const brandRefreshed=replaceBrandOptions(brands);const tasks=[];
     if(permissions.includes('inventory.manage'))tasks.push(refreshInventory());
-    if(permissions.includes('orders.approve'))tasks.push(refreshOrders());
+    if(permissions.includes('orders.approve'))tasks.push(refreshOrders(),refreshOrderEmails());
     if(permissions.includes('staff.manage'))tasks.push(refreshStaff());
     const refreshed=await Promise.allSettled(tasks);
     result.textContent=`Checked ${report.checked} admin products and ${report.listed} store listing entries; ${report.differences} product differences.${report.differenceIds.length?' Product IDs: '+report.differenceIds.join(', ')+'.':''} ${report.partial?'Partial check: the admin and store APIs limit the number of records returned.':'Catalog check completed.'}${report.checked===0?' No products are available to compare.':''}${report.differences?' Changes during the check may cause differences; retry and review affected products.':''}${!brandRefreshed?' Brand options were not refreshed because the selected brand was not returned.':''}${refreshed.some(item=>item.status==='rejected')?' Some dashboard sections could not be refreshed.':''} Product cards were not rebuilt, preserving unsaved edits. This checks catalog details, regular prices and stock, and compares displayed prices between store views; it does not validate promotions, orders, payments, media or mobile.`;
@@ -85,7 +85,7 @@ async function initializeDashboard(){
   const {permissions}=await api('me');const allowed=new Set(permissions);
   for(const [id,permission] of [['catalog-section','catalog.manage'],['reviews-section','catalog.manage'],['flash-section','catalog.manage'],['stock-form','inventory.manage'],['orders-section','orders.approve'],['analytics-link','analytics.read'],['staff-section','staff.manage']])$(id).hidden=!allowed.has(permission);
   $('login').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
-  const tasks=[];if(typeof window!=='undefined'&&window.LoveDelivery)tasks.push(window.LoveDelivery.init(permissions));if(allowed.has('catalog.manage'))tasks.push(refresh(),refreshReviews(),refreshFlash());if(allowed.has('inventory.manage'))tasks.push(refreshInventory());if(allowed.has('orders.approve'))tasks.push(refreshOrders());if(allowed.has('staff.manage'))tasks.push(refreshStaff());
+  const tasks=[];if(typeof window!=='undefined'&&window.LoveDelivery)tasks.push(window.LoveDelivery.init(permissions));if(allowed.has('catalog.manage'))tasks.push(refresh(),refreshReviews(),refreshFlash());if(allowed.has('inventory.manage'))tasks.push(refreshInventory());if(allowed.has('orders.approve'))tasks.push(refreshOrders(),refreshOrderEmails());if(allowed.has('staff.manage'))tasks.push(refreshStaff());
   const result=await Promise.allSettled(tasks);if(result.some(x=>x.status==='rejected'))notice('Some sections could not be loaded.');
 }
 const staffRoleLabels={SUPER_ADMIN:'Super Admin',PRODUCT_MANAGER:'Product manager',INVENTORY_MANAGER:'Inventory manager',ORDER_MANAGER:'Order manager',ANALYTICS_VIEWER:'Analytics viewer',OTHER:'Other role'};
@@ -105,28 +105,81 @@ $('staff-form').addEventListener('submit',async e=>{
   finally{if(form.elements.password)form.elements.password.value='';if(button)button.disabled=false;}
 });
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;try{await api('login','POST',fields(form));form.reset();await initializeDashboard();notice('Signed in.');}catch(e){notice(e.message);}});
-$('logout').addEventListener('click',async()=>{try{await api('logout','POST',{});$('dashboard').hidden=true;$('login').hidden=false;$('logout').hidden=true;for(const id of ['products','brands','pending-orders','review-candidates','flash-campaigns','staff-list','inventory-list'])$(id).replaceChildren();$('staff-form').reset();if(typeof window!=='undefined')window.LoveDelivery?.clear();notice('Signed out.');}catch(e){notice(e.message);}});
+$('logout').addEventListener('click',async()=>{try{await api('logout','POST',{});$('dashboard').hidden=true;$('login').hidden=false;$('logout').hidden=true;for(const id of ['products','brands','pending-orders','order-emails','review-candidates','flash-campaigns','staff-list','inventory-list'])$(id).replaceChildren();$('staff-form').reset();if(typeof window!=='undefined')window.LoveDelivery?.clear();notice('Signed out.');}catch(e){notice(e.message);}});
 $('brand-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;try{await api('brands','POST',fields(form));form.reset();await refresh();notice('Brand added.');}catch(e){notice(e.message);}});
 $('product-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const p=fields(form);const parts=p.price.split('.');const fils=String(BigInt(parts[0])*1000n+BigInt((parts[1]||'').padEnd(3,'0')));try{await api('products','POST',{brandId:p.brandId,nameEn:p.nameEn,nameAr:p.nameAr,descriptionEn:p.descriptionEn,descriptionAr:p.descriptionAr,variants:[{sku:p.sku,sizeMl:Number(p.sizeMl),priceFils:fils}]});form.reset();await refresh();notice('Draft saved.');}catch(e){notice(e.message);}});
-async function refreshInventory(){const variants=await api('inventory/variants');const list=$('inventory-list');list.replaceChildren();if(!variants.length){list.textContent='No inventory variants.';return;}for(const variant of variants){const line=document.createElement('p');line.textContent=`ID ${variant.id} · ${variant.sku} · ${variant.nameEn} / ${variant.nameAr} · ${variant.sizeMl} ml · stock ${variant.stock} · reserved ${variant.reserved}${variant.active?'':' · inactive'}`;list.append(line);}}
+async function refreshInventory(){const variants=await api('inventory/variants');const list=$('inventory-list');list.replaceChildren();if(!variants.length){list.textContent='No inventory variants.';return;}for(const variant of variants){const line=document.createElement('p');line.textContent=`ID ${variant.id} · ${variant.sku} · ${variant.nameEn} / ${variant.nameAr}${variant.sizeMl==null?'':` · ${variant.sizeMl} ml`} · stock ${variant.stock} · reserved ${variant.reserved}${variant.active?'':' · inactive'}`;list.append(line);}}
 $('reload-inventory').addEventListener('click',()=>refreshInventory().catch(e=>notice(e.message)));
 $('stock-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const p=fields(form);let recorded=false;try{await api(`variants/${encodeURIComponent(p.id)}/stock`,'POST',{change:Number(p.change),reason:p.reason});recorded=true;form.reset();await refreshInventory();if(!$('catalog-section').hidden)await refresh();notice('Stock adjustment recorded.');}catch(error){notice(recorded?'Stock adjustment recorded, but inventory could not be refreshed.':error.message);}});
 function formatFils(value){const n=BigInt(value);return `${n/1000n}.${String(n%1000n).padStart(3,'0')} JOD`;}
 async function refreshOrders(){
   const orders=await api('orders/pending'); const container=$('pending-orders'); container.replaceChildren();
-  if(!orders.length){container.textContent='No orders awaiting approval.';return;}
+  if(!orders.length){container.textContent='No customer requests awaiting a call.';return;}
   for(const order of orders){
     const card=document.createElement('article'); card.className='product';
-    const heading=document.createElement('h3');heading.textContent=order.reference;card.append(heading);
-    const details=document.createElement('p');details.textContent=`${order.customer_name} · ${order.phone}${order.secondary_phone?' / '+order.secondary_phone:''} · ${order.address}, ${order.area||''}, ${order.city||''}, ${order.governorate||''} · ${order.language} · ${order.payment_method||'—'} / ${order.payment_status}`;card.append(details);
+    const callback=order.orderKind==='CALLBACK_REQUEST';
+    const heading=document.createElement('h3');heading.textContent=`${order.reference}${callback?' · Callback request':''}`;card.append(heading);
+    const details=document.createElement('p');details.textContent=`${order.customer_name} · ${order.phone}${order.secondary_phone?' / '+order.secondary_phone:''} · ${order.address}, ${order.area||''}, ${order.city||''}, ${order.governorate||''} · ${order.language} · ${callback?'Awaiting customer call':`${order.payment_method||'—'} / ${order.payment_status}`}`;card.append(details);
+    if(/^\+?[0-9]{8,15}$/.test(order.phone)){const call=document.createElement('a');call.href=`tel:${order.phone}`;call.textContent='Call customer';card.append(call);}
+    if(order.emailStatus){const email=document.createElement('p');email.textContent=`Staff email: ${order.emailStatus}`;card.append(email);}
     const list=document.createElement('ul');for(const item of order.items){const li=document.createElement('li');li.textContent=`${item.name} · ${item.variant||''} · ${item.sku} × ${item.quantity} · ${formatFils(item.unitFils)}`;list.append(li);}card.append(list);
-    const total=document.createElement('p');total.textContent=`Delivery ${formatFils(order.delivery_fils)} · Total ${formatFils(order.total_fils)}`;card.append(total);
+    const total=document.createElement('p');total.textContent=callback?`Item estimate ${formatFils(order.total_fils)} · Confirm delivery and total by phone`:`Delivery ${formatFils(order.delivery_fils)} · Total ${formatFils(order.total_fils)}`;card.append(total);
+    let deliveryFee;
+    if(callback){const label=document.createElement('label');label.textContent='Agreed delivery fee (JOD; enter 0 for free)';deliveryFee=document.createElement('input');deliveryFee.inputMode='decimal';deliveryFee.pattern='(?:0|[1-9][0-9]{0,8})(?:[.][0-9]{1,3})?';deliveryFee.placeholder='0.000';deliveryFee.required=true;label.append(deliveryFee);card.append(label);}
     if(order.latitude!==null && order.longitude!==null){const link=document.createElement('a');link.href=`https://www.openstreetmap.org/?mlat=${encodeURIComponent(order.latitude)}&mlon=${encodeURIComponent(order.longitude)}#map=16/${encodeURIComponent(order.latitude)}/${encodeURIComponent(order.longitude)}`;link.textContent='Open delivery location';link.target='_blank';link.rel='noopener noreferrer';card.append(link);}
-    const approve=document.createElement('button');approve.type='button';approve.textContent='Approve after stock verification';approve.onclick=async()=>{if(!confirm('Have you physically verified every item is available?'))return;try{await api(`orders/${order.id}/approve`,'POST',{physicalStockVerified:true});await refreshOrders();notice('Order confirmed.');}catch(e){notice(e.message);}};card.append(approve);
+    const approve=document.createElement('button');approve.type='button';approve.textContent=callback?'Confirm after customer call and stock check':'Approve after stock verification';approve.onclick=async()=>{let deliveryFils;if(callback){try{deliveryFils=flashMoney(deliveryFee.value);}catch(error){notice(error.message);deliveryFee.focus();return;}}if(!confirm(callback?'Have you spoken with the customer, agreed the delivery fee, and physically verified every item is available?':'Have you physically verified every item is available?'))return;try{await api(`orders/${order.id}/approve`,'POST',{physicalStockVerified:true,...(callback?{customerContacted:true,deliveryFils}:{})});await refreshOrders();notice('Order confirmed.');}catch(e){notice(e.message);}};card.append(approve);
     const reject=document.createElement('button');reject.type='button';reject.textContent='Reject';reject.onclick=async()=>{const reason=prompt('Enter a rejection reason:');if(!reason||!reason.trim())return;if(!confirm('Reject this order?'))return;try{await api(`orders/${order.id}/reject`,'POST',{reason});await refreshOrders();notice('Order rejected.');}catch(e){notice(e.message);}};card.append(reject);container.append(card);
   }
 }
 $('reload-orders').addEventListener('click',()=>refreshOrders().catch(e=>notice(e.message)));
+async function refreshOrderEmails(){
+  const rows=await api('order-request-emails');const container=$('order-emails');container.replaceChildren();
+  if(!rows.length){container.textContent='No request emails yet.';return;}
+  for(const row of rows){
+    const card=document.createElement('article');card.className='product';
+    const title=document.createElement('h4');title.textContent=`${row.reference} · ${row.status}`;card.append(title);
+    const details=document.createElement('p');details.textContent=`Attempts: ${row.attempts}${row.lastError?` · ${row.lastError}`:''}`;card.append(details);
+    if(['FAILED','UNCONFIGURED'].includes(row.status)){
+      const retry=document.createElement('button');retry.type='button';retry.textContent=row.status==='FAILED'?'Retry staff email':'Send staff email';
+      retry.onclick=async()=>{
+        retry.disabled=true;
+        const say=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+        try{
+          // A queued retry or another administrator may have changed this row
+          // since it was rendered. Re-read before asking for confirmation.
+          const latest=(await api('order-request-emails')).find(item=>String(item.orderId)===String(row.orderId));
+          if(!latest||!['FAILED','UNCONFIGURED'].includes(latest.status)){
+            await refreshOrderEmails();
+            notice(say('Email status changed. Review the latest status before sending.','تغيرت حالة البريد. راجع الحالة الأحدث قبل الإرسال.'));
+            return;
+          }
+          let question;
+          if(latest.lastError==='DELIVERY_UNCERTAIN') question=say(
+            `Delivery of ${latest.reference} may already have succeeded. Check the staff inbox first. Sending again could create a duplicate email. Send anyway?`,
+            `قد يكون بريد الطلب ${latest.reference} قد وصل بالفعل. تحقق من بريد الموظفين أولاً. قد يؤدي الإرسال مرة أخرى إلى تكرار الرسالة. هل تريد المتابعة؟`);
+          else if(latest.lastError==='RETRY_WINDOW_EXPIRED') question=say(
+            `The safe retry window for ${latest.reference} has expired. Check the staff inbox first; sending again could create a duplicate email. Send anyway?`,
+            `انتهت فترة إعادة الإرسال الآمنة للطلب ${latest.reference}. تحقق من بريد الموظفين أولاً؛ قد يؤدي الإرسال مرة أخرى إلى تكرار الرسالة. هل تريد المتابعة؟`);
+          else if(latest.status==='FAILED') question=say(
+            `Check the staff inbox for ${latest.reference} before retrying. Send the email again?`,
+            `تحقق من بريد الموظفين للطلب ${latest.reference} قبل إعادة المحاولة. هل تريد إرسال البريد مرة أخرى؟`);
+          else question=say(
+            `Send the staff email for ${latest.reference} now?`,
+            `هل تريد إرسال بريد الموظفين للطلب ${latest.reference} الآن؟`);
+          if(!confirm(question))return;
+          await api('order-request-emails','POST',{orderId:latest.orderId});
+          await refreshOrderEmails();
+          notice('Email request processed. Check its status.');
+        }catch(error){
+          notice(error.message==='EMAIL_UNCONFIGURED'?'Email service is not connected. The request remains in the admin queue.':error.message);
+        }finally{retry.disabled=false;}
+      };
+      card.append(retry);
+    }
+    container.append(card);
+  }
+}
+$('reload-order-emails').addEventListener('click',()=>refreshOrderEmails().catch(e=>notice(e.message)));
 function allowedSourceLink(value,domains){try{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||!domains.some(d=>u.hostname===d||u.hostname.endsWith('.'+d)))return null;return u.href;}catch{return null;}}
 function reviewField(form,title,name,value,multiline=false){const label=document.createElement('label');label.textContent=title;const control=document.createElement(multiline?'textarea':'input');control.name=name;control.value=value||'';control.required=true;label.append(control);form.append(label);}
 function reviewCheck(form,labelText,name){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.name=name;check.required=true;label.append(check,document.createTextNode(labelText));form.append(label);}
@@ -152,7 +205,7 @@ async function addFlashVariant(){
   if(!available.length)throw new Error('Publish an active product variant first.');
   const row=document.createElement('fieldset');row.className='flash-variant';const legend=document.createElement('legend');legend.textContent='Campaign variant';row.append(legend);
   const label=document.createElement('label');label.textContent='Product and size';const variant=document.createElement('select');variant.required=true;
-  for(const v of available){const option=document.createElement('option');option.value=v.id;option.textContent=`${v.product} · ${v.sku} · ${v.sizeMl} ml`;option.dataset.price=v.priceFils;variant.append(option);}label.append(variant);row.append(label);
+  for(const v of available){const option=document.createElement('option');option.value=v.id;option.textContent=`${v.product} · ${v.sku}${v.sizeMl==null?'':` · ${v.sizeMl} ml`}`;option.dataset.price=v.priceFils;variant.append(option);}label.append(variant);row.append(label);
   const modeLabel=document.createElement('label');modeLabel.textContent='Discount input';const mode=document.createElement('select');for(const [value,title] of [['percent','Percentage'],['price','Promotional price in JOD']]){const option=document.createElement('option');option.value=value;option.textContent=title;mode.append(option);}modeLabel.append(mode);row.append(modeLabel);
   const amountLabel=document.createElement('label');amountLabel.textContent='Discount value';const amount=document.createElement('input');amount.required=true;amount.inputMode='decimal';amountLabel.append(amount);row.append(amountLabel);
   const limitLabel=document.createElement('label');limitLabel.textContent='Promotional stock limit (optional)';const limit=document.createElement('input');limit.type='number';limit.min='1';limit.max='2147483647';limit.step='1';limitLabel.append(limit);row.append(limitLabel);
@@ -166,7 +219,7 @@ async function addFlashVariant(){
 async function refreshFlash(){
   const campaigns=await api('flash-campaigns');const container=$('flash-campaigns');container.replaceChildren();if(!campaigns.length){container.textContent='No campaigns.';return;}
   const actions={DRAFT:['SCHEDULED','ACTIVE','CANCELLED'],SCHEDULED:['ACTIVE','PAUSED','EXPIRED','CANCELLED'],ACTIVE:['PAUSED','EXPIRED','CANCELLED'],PAUSED:['SCHEDULED','ACTIVE','EXPIRED','CANCELLED']};
-  for(const campaign of campaigns){const card=document.createElement('article');card.className='product';const heading=document.createElement('h3');heading.textContent=`${campaign.name_en} / ${campaign.name_ar} · ${campaign.status}`;card.append(heading);const time=document.createElement('p');time.textContent=`${campaign.starts_at} — ${campaign.ends_at}`;card.append(time);const list=document.createElement('ul');for(const v of campaign.variants){const item=document.createElement('li');item.textContent=`${v.sku} · ${v.sizeMl} ml · ${formatFils(v.regularPriceFils)} → ${formatFils(v.priceFils)}${v.stockLimit===null?'':` · ${v.stockUsed}/${v.stockLimit} promotional units used`}`;list.append(item);}card.append(list);
+  for(const campaign of campaigns){const card=document.createElement('article');card.className='product';const heading=document.createElement('h3');heading.textContent=`${campaign.name_en} / ${campaign.name_ar} · ${campaign.status}`;card.append(heading);const time=document.createElement('p');time.textContent=`${campaign.starts_at} — ${campaign.ends_at}`;card.append(time);const list=document.createElement('ul');for(const v of campaign.variants){const item=document.createElement('li');item.textContent=`${v.sku}${v.sizeMl==null?'':` · ${v.sizeMl} ml`} · ${formatFils(v.regularPriceFils)} → ${formatFils(v.priceFils)}${v.stockLimit===null?'':` · ${v.stockUsed}/${v.stockLimit} promotional units used`}`;list.append(item);}card.append(list);
     for(const target of actions[campaign.status]||[]){const button=document.createElement('button');button.type='button';button.textContent=target;button.onclick=async()=>{if(!confirm(`Change campaign status to ${target}? This can affect promotional prices.`))return;try{await api(`flash-campaigns/${campaign.id}/transition`,'POST',{target,confirmed:true});await refreshFlash();notice('Campaign status updated.');}catch(e){notice(e.message);}};card.append(button);}container.append(card);}
 }
 $('flash-add-variant').addEventListener('click',()=>addFlashVariant().catch(e=>notice(e.message)));
