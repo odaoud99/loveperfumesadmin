@@ -167,7 +167,10 @@ async function refreshOrderEmails(){
             `Send the staff email for ${latest.reference} now?`,
             `هل تريد إرسال بريد الموظفين للطلب ${latest.reference} الآن؟`);
           if(!confirm(question))return;
-          await api('order-request-emails','POST',{orderId:latest.orderId});
+          await api('order-request-emails','POST',{
+            orderId:latest.orderId,
+            ...(['DELIVERY_UNCERTAIN','RETRY_WINDOW_EXPIRED'].includes(latest.lastError)?{confirmPossibleDuplicate:true}:{})
+          });
           await refreshOrderEmails();
           notice('Email request processed. Check its status.');
         }catch(error){
